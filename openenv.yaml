@@ -1,0 +1,140 @@
+name: personal-finance-coach
+version: "1.0.0"
+description: >
+  An OpenEnv environment where AI agents develop real-world personal finance
+  skills: classifying bank transactions, detecting budget anomalies, and
+  building zero-based monthly budgets that satisfy multiple financial goals.
+  Impacts anyone who earns and spends money — i.e., everyone.
+
+author: openenv-finance
+license: MIT
+tags:
+  - openenv
+  - finance
+  - personal-finance
+  - budgeting
+  - real-world
+  - financial-literacy
+
+# ── API ────────────────────────────────────────────────────────────────────────
+api:
+  base_url: "http://localhost:7860"
+  endpoints:
+    reset: POST /reset
+    step:  POST /step
+    state: GET  /state
+    tasks: GET  /tasks
+    health: GET /health
+
+# ── Action Space ───────────────────────────────────────────────────────────────
+action_space:
+  type: text
+  description: >
+    Free-form natural language. The agent reads the current prompt and responds
+    with text. Graders parse the response using keyword matching, regex, and
+    structured extraction — no special encoding required.
+  field: message
+
+# ── Observation Space ──────────────────────────────────────────────────────────
+observation_space:
+  type: structured_text
+  fields:
+    - name: task_id
+      type: string
+      description: Unique identifier for the active task
+    - name: task_name
+      type: string
+      description: Human-readable task name
+    - name: step
+      type: integer
+      description: Current step index (0-based)
+    - name: max_steps
+      type: integer
+      description: Maximum steps allowed in this episode
+    - name: prompt
+      type: string
+      description: Current instruction and financial data shown to the agent
+    - name: context
+      type: string
+      description: Accumulated history of prior steps in this episode
+    - name: feedback
+      type: string
+      description: Grader feedback from the immediately preceding step
+    - name: score_so_far
+      type: float
+      description: Cumulative reward earned in this episode
+    - name: metadata
+      type: object
+      description: Task-specific structured data (budgets, goals, thresholds)
+
+# ── Tasks ──────────────────────────────────────────────────────────────────────
+tasks:
+  - id: task1_categorize
+    name: "Transaction Categorizer"
+    difficulty: easy
+    max_steps: 10
+    max_reward: 1.0
+    description: >
+      Classify 10 real-world bank transactions into budget categories.
+      One transaction per step. Full credit for exact match; partial for
+      semantically close categories.
+    reward_structure:
+      correct: 0.10
+      close: 0.04
+      wrong: 0.00
+
+  - id: task2_detective
+    name: "Budget Overspending Detective"
+    difficulty: medium
+    max_steps: 5
+    max_reward: 1.0
+    description: >
+      Analyze 3 months of spending data to identify the anomalous month,
+      pinpoint which categories spiked, quantify the overspend, hypothesize
+      a root cause, and recommend 3 corrective actions.
+    reward_structure:
+      step_1_identify_month: 0.20
+      step_2_identify_categories: 0.20
+      step_3_quantify_overspend: 0.20
+      step_4_root_cause: 0.20
+      step_5_recommendations: 0.20
+
+  - id: task3_planner
+    name: "Zero-Based Budget Planner"
+    difficulty: hard
+    max_steps: 3
+    max_reward: 1.00
+    description: >
+      Build a zero-based monthly budget for a client with $5,200 income,
+      $1,920 fixed costs, and $3,280 discretionary. Must satisfy 5 financial
+      goals simultaneously. Three rounds of iterative refinement with feedback.
+    reward_structure:
+      round_1_cap: 0.25
+      round_2_cap: 0.35
+      round_3_cap: 0.40
+      goals:
+        math_constraint: 0.20
+        emergency_fund: 0.15
+        retirement_savings: 0.15
+        savings_rate_20pct: 0.25
+        lifestyle_control: 0.15
+        budget_efficiency: 0.10
+
+# ── Reward ─────────────────────────────────────────────────────────────────────
+reward:
+  range: [0.0, 1.0]
+  type: dense
+  description: >
+    Rewards are provided at every step, giving continuous signal rather than
+    sparse end-of-episode feedback. Partial credit is available in all tasks.
+    No negative rewards — only positive signals for partial and full success.
+
+# ── Baseline ───────────────────────────────────────────────────────────────────
+baseline:
+  script: inference.py
+  model: gpt-4o-mini
+  expected_scores:
+    task1_categorize: 0.70
+    task2_detective: 0.52
+    task3_planner: 0.45
+    aggregate: 0.56
