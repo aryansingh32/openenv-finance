@@ -61,8 +61,8 @@ TASKS: List[Dict[str, Any]] = [
 # ─── Structured Logging ────────────────────────────────────────────────────────
 
 def log_start(*, task: str, env: str, model: str) -> None:
-    record = {"task": task, "env": env, "model": model}
-    print(f"[START] {json.dumps(record)}", flush=True)
+    # Exact format: [START] task=<n> env=<benchmark> model=<model>
+    print(f"[START] task={task} env={env} model={model}", flush=True)
 
 
 def log_step(
@@ -73,14 +73,15 @@ def log_step(
     done: bool,
     error: Optional[str] = None,
 ) -> None:
-    record = {
-        "step": step,
-        "action": action[:200],   # truncate very long actions for readability
-        "reward": round(reward, 4),
-        "done": done,
-        "error": error,
-    }
-    print(f"[STEP] {json.dumps(record)}", flush=True)
+    # Exact format: [STEP] step=<n> action=<str> reward=<0.00> done=<true|false> error=<null|msg>
+    clean_action = action[:200].replace("\n", " ").replace("\r", " ")
+    done_str = "true" if done else "false"
+    error_str = error if error else "null"
+    print(
+        f"[STEP] step={step} action={clean_action} "
+        f"reward={reward:.2f} done={done_str} error={error_str}",
+        flush=True,
+    )
 
 
 def log_end(
@@ -90,13 +91,14 @@ def log_end(
     score: float,
     rewards: List[float],
 ) -> None:
-    record = {
-        "success": success,
-        "steps": steps,
-        "score": round(score, 4),
-        "rewards": [round(r, 4) for r in rewards],
-    }
-    print(f"[END] {json.dumps(record)}", flush=True)
+    # Exact format: [END] success=<true|false> steps=<n> score=<0.00> rewards=<r1,r2,...>
+    success_str = "true" if success else "false"
+    rewards_str = ",".join(f"{r:.2f}" for r in rewards)
+    print(
+        f"[END] success={success_str} steps={steps} "
+        f"score={score:.2f} rewards={rewards_str}",
+        flush=True,
+    )
 
 
 # ─── Environment Client ────────────────────────────────────────────────────────
@@ -282,9 +284,10 @@ def run_task(
             if done:
                 break
 
-        # Compute final score
-        score = sum(rewards) / max_total_reward if max_total_reward > 0 else 0.0
-        score = max(0.0, min(1.0, score))
+        # Compute final score — must be strictly in (0, 1) per OpenEnv spec
+        raw = sum(rewards) / max_total_reward if max_total_reward > 0 else 0.0
+        # Clamp to open interval (0.01, 0.99) — 0.0 and 1.0 are disqualifying
+        score = max(0.01, min(0.99, raw))
         success = score >= SUCCESS_SCORE_THRESHOLD
 
     except Exception as exc:
